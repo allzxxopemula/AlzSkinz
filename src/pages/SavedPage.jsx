@@ -74,7 +74,6 @@ export default function SavedPage({ onSavedChange }) {
 							skin={skin}
 							viewMode={viewMode}
 							saved={true}
-							savedLabel="Hapus"
 							onToggleSave={handleToggleSave}
 						/>
 					))}

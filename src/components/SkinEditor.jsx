@@ -37,10 +37,13 @@ export default function SkinEditor({
 	onColorChange,
 	tool,
 	onCanvasReady,
+	importInputRef: externalImportInputRef,
 	showPalette = true,
+	toolbarOnly = false,
 }) {
 	const canvasRef = useRef(null);
-	const fileInputRef = useRef(null);
+	const localFileInputRef = useRef(null);
+	const fileInputRef = externalImportInputRef || localFileInputRef;
 	const drawingRef = useRef(false);
 	const textureOperationRef = useRef(0);
 	const initialTextureUrlRef = useRef(initialTextureUrl);
@@ -187,6 +190,21 @@ export default function SkinEditor({
 		link.href = canvasRef.current.toDataURL("image/png");
 		link.download = `${skin.username}-skin.png`;
 		link.click();
+	}
+
+	if (toolbarOnly) {
+		return (
+			<div aria-hidden="true" className="fixed -left-[10000px] top-0 h-16 w-16 overflow-hidden opacity-0">
+				<canvas ref={canvasRef} width={TEXTURE_SIZE} height={TEXTURE_SIZE} />
+				<input
+					ref={fileInputRef}
+					type="file"
+					accept="image/png"
+					onChange={handleImport}
+					className="sr-only"
+				/>
+			</div>
+		);
 	}
 
 	return (

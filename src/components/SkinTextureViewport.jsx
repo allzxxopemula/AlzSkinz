@@ -163,6 +163,14 @@ export default function SkinTextureViewport({
 			if (data && data[3] > 0) onColorPick(colorToHex(data));
 			return;
 		}
+		if (tool === "block") {
+			onEditStart();
+			paintPixel(pixel);
+			drawTexture();
+			const context = sourceCanvasRef.current?.getContext("2d");
+			if (context) onEditComplete(context.getImageData(0, 0, TEXTURE_SIZE, TEXTURE_SIZE));
+			return;
+		}
 		if (tool !== "brush" && tool !== "eraser") return;
 
 		canvas.setPointerCapture(event.pointerId);

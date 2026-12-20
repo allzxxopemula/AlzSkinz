@@ -14,6 +14,7 @@ export default function SkinViewer3D({
 	className = "",
 	onViewerReady,
 }) {
+	const containerRef = useRef(null);
 	const canvasRef = useRef(null);
 	const viewerRef = useRef(null);
 	const [loadError, setLoadError] = useState(false);
@@ -39,7 +40,27 @@ export default function SkinViewer3D({
 		viewerRef.current = viewer;
 		onViewerReady?.(viewer);
 
+		const resizeViewer = () => {
+			const container = containerRef.current;
+			if (!container) return;
+			const nextWidth = Math.min(width, Math.floor(container.getBoundingClientRect().width));
+			if (nextWidth < 1) return;
+			const nextHeight = Math.max(1, Math.round((nextWidth / width) * height));
+			if (viewer.width !== nextWidth || viewer.height !== nextHeight) {
+				viewer.setSize(nextWidth, nextHeight);
+			}
+		};
+		resizeViewer();
+		const resizeObserver =
+			typeof ResizeObserver === "undefined" || !containerRef.current
+				? null
+				: new ResizeObserver(resizeViewer);
+		resizeObserver?.observe(containerRef.current);
+		window.addEventListener("resize", resizeViewer);
+
 		return () => {
+			resizeObserver?.disconnect();
+			window.removeEventListener("resize", resizeViewer);
 			onViewerReady?.(null);
 			viewer.dispose();
 			viewerRef.current = null;
@@ -105,6 +126,7 @@ export default function SkinViewer3D({
 
 	return (
 		<div
+			ref={containerRef}
 			className={`relative mx-auto ${className}`}
 			style={{ width: `min(100%, ${width}px)`, aspectRatio: `${width} / ${height}` }}
 		>
