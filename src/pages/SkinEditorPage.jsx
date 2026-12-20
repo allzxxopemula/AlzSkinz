@@ -494,6 +494,18 @@ export default function SkinEditorPage() {
 		controls.update();
 	}
 
+	function resetModelView() {
+		const viewerInstance = viewerRef.current;
+		setModelZoom(0.9);
+		setAutoRotate(false);
+		if (!viewerInstance) return;
+
+		viewerInstance.controls.target.set(0, 0, 0);
+		viewerInstance.zoom = 0.9;
+		viewerInstance.resetCameraPose();
+		viewerInstance.controls.update();
+	}
+
 	function handleModelPointerDown(event) {
 		if (viewMode !== "3d" || modelTool === "rotate") return;
 		if (modelTool === "pan") {
@@ -833,7 +845,7 @@ export default function SkinEditorPage() {
 									role="toolbar"
 									aria-label="Alat kanan"
 									onPointerDown={(event) => event.stopPropagation()}
-									className="pointer-events-none absolute inset-y-3 right-2 z-20 flex flex-col items-center justify-center gap-2 sm:right-4 sm:gap-3"
+									className="pointer-events-none absolute inset-y-3 right-2 z-20 flex flex-col items-center justify-center gap-1 sm:right-4 sm:gap-3"
 								>
 									<button
 										type="button"
@@ -875,6 +887,17 @@ export default function SkinEditorPage() {
 									</button>
 									{viewMode === "3d" && (
 										<>
+											<button
+												type="button"
+												aria-label="Reset view"
+												title="Kembalikan tampilan ke tengah"
+												onClick={resetModelView}
+												className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-lg text-slate-700 shadow-md transition hover:bg-slate-50 sm:h-12 sm:w-12"
+											>
+												<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-5 w-5">
+													<path d="M4.5 8A8 8 0 1 1 4 13M4.5 4.5V8H8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+												</svg>
+											</button>
 											<button
 												type="button"
 												aria-label="Perbesar model"
