@@ -207,6 +207,68 @@ export default function SkinToUrlPage() {
 					<p className="mt-3 text-[11px] leading-5 text-slate-500">
 						Upload dilakukan setelah kamu menekan tombol di atas. Gambar akan disimpan online dan menghasilkan link publik.
 					</p>
+
+					{uploadResult && (
+						<section aria-labelledby="skin-url-title" className="mt-5 border-t border-slate-200 pt-4">
+							<h2 id="skin-url-title" className="text-base font-semibold text-slate-900">URL skin siap</h2>
+							<p className="mt-1 text-xs leading-5 text-slate-500">Pilih jenis link, salin URL, atau unduh file PNG-nya.</p>
+
+							<div role="group" aria-label="Jenis URL skin" className="mt-4 grid gap-2 sm:grid-cols-2">
+								<button
+									type="button"
+									aria-pressed={urlType === "direct"}
+									onClick={() => {
+										setUrlType("direct");
+										setCopyMessage("");
+									}}
+									className={`min-h-12 rounded-lg border px-3 py-2 text-left transition ${
+										urlType === "direct" ? "border-blue-700 bg-blue-50 text-blue-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+									}`}
+								>
+									<span className="block text-sm font-semibold">URL gambar langsung</span>
+									<span className="mt-0.5 block text-[11px] text-slate-500">Link file PNG untuk skin/game</span>
+								</button>
+								<button
+									type="button"
+									aria-pressed={urlType === "page"}
+									onClick={() => {
+										setUrlType("page");
+										setCopyMessage("");
+									}}
+									className={`min-h-12 rounded-lg border px-3 py-2 text-left transition ${
+										urlType === "page" ? "border-blue-700 bg-blue-50 text-blue-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
+									}`}
+								>
+									<span className="block text-sm font-semibold">Link halaman</span>
+									<span className="mt-0.5 block text-[11px] text-slate-500">Link halaman untuk melihat gambar</span>
+								</button>
+							</div>
+
+							<div className="mt-3 flex flex-col gap-2 sm:flex-row">
+								<input
+									readOnly
+									aria-label="URL skin hasil upload"
+									value={selectedUrl}
+									className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none"
+								/>
+								<button
+									type="button"
+									onClick={handleCopyUrl}
+									className="min-h-11 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+								>
+									Salin URL
+								</button>
+								<a
+									href={previewUrl}
+									download={file?.name || "skin.png"}
+									className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+								>
+									Unduh PNG
+								</a>
+							</div>
+							{copyMessage && <p role="status" className="mt-2 text-xs font-medium text-emerald-700">{copyMessage}</p>}
+						</section>
+					)}
 				</section>
 
 				<section aria-labelledby="skin-preview-title" className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -270,60 +332,6 @@ export default function SkinToUrlPage() {
 				</section>
 			</div>
 
-			{uploadResult && (
-				<section aria-labelledby="skin-url-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-					<h2 id="skin-url-title" className="text-base font-semibold text-slate-900">URL skin siap</h2>
-					<p className="mt-1 text-xs leading-5 text-slate-500">Pilih jenis link yang ingin digunakan.</p>
-
-					<div role="group" aria-label="Jenis URL skin" className="mt-4 grid gap-2 sm:grid-cols-2">
-						<button
-							type="button"
-							aria-pressed={urlType === "direct"}
-							onClick={() => {
-								setUrlType("direct");
-								setCopyMessage("");
-							}}
-							className={`min-h-12 rounded-lg border px-3 py-2 text-left transition ${
-								urlType === "direct" ? "border-blue-700 bg-blue-50 text-blue-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
-							}`}
-						>
-							<span className="block text-sm font-semibold">URL gambar langsung</span>
-							<span className="mt-0.5 block text-[11px] text-slate-500">Link file PNG untuk skin/game</span>
-						</button>
-						<button
-							type="button"
-							aria-pressed={urlType === "page"}
-							onClick={() => {
-								setUrlType("page");
-								setCopyMessage("");
-							}}
-							className={`min-h-12 rounded-lg border px-3 py-2 text-left transition ${
-								urlType === "page" ? "border-blue-700 bg-blue-50 text-blue-900" : "border-slate-200 text-slate-700 hover:bg-slate-50"
-							}`}
-						>
-							<span className="block text-sm font-semibold">Link halaman</span>
-							<span className="mt-0.5 block text-[11px] text-slate-500">Link halaman untuk melihat gambar</span>
-						</button>
-					</div>
-
-					<div className="mt-3 flex flex-col gap-2 sm:flex-row">
-						<input
-							readOnly
-							aria-label="URL skin hasil upload"
-							value={selectedUrl}
-							className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none"
-						/>
-						<button
-							type="button"
-							onClick={handleCopyUrl}
-							className="min-h-11 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
-						>
-							Salin URL
-						</button>
-					</div>
-					{copyMessage && <p role="status" className="mt-2 text-xs font-medium text-emerald-700">{copyMessage}</p>}
-				</section>
-			)}
 		</div>
 	);
 }

@@ -26,6 +26,8 @@ export default function SkinDetailPage({ onSavedChange }) {
 	const [saved, setSaved] = useState(false);
 	const [copied, setCopied] = useState("");
 	const [copyError, setCopyError] = useState("");
+	const [downloadError, setDownloadError] = useState("");
+	const [downloading, setDownloading] = useState(false);
 	const previewSkin = useMemo(() => {
 		if (!skin || !editedTextureUrl) return skin;
 		return { ...skin, skinUrl: editedTextureUrl, skinUrls: [editedTextureUrl] };
@@ -83,6 +85,31 @@ export default function SkinDetailPage({ onSavedChange }) {
 			setTimeout(() => setCopied(""), 1500);
 		} catch {
 			setCopyError("Gagal menyalin. Periksa izin clipboard browser kamu.");
+		}
+	}
+
+	async function downloadSkin() {
+		setDownloading(true);
+		setDownloadError("");
+		try {
+			const response = await fetch(previewSkin.skinUrl);
+			if (!response.ok) throw new Error("Skin image request failed.");
+			const blob = await response.blob();
+			if (!blob.size) throw new Error("Skin image is empty.");
+
+			const downloadUrl = URL.createObjectURL(blob);
+			const link = document.createElement("a");
+			const filename = `${String(skin.username || "skin").replace(/[<>:"/\\|?*]/g, "_")}.png`;
+			link.href = downloadUrl;
+			link.download = filename;
+			document.body.append(link);
+			link.click();
+			link.remove();
+			window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+		} catch {
+			setDownloadError("PNG gagal diunduh. Coba lagi atau gunakan Salin URL.");
+		} finally {
+			setDownloading(false);
 		}
 	}
 
@@ -305,13 +332,14 @@ export default function SkinDetailPage({ onSavedChange }) {
 
 					<div className="space-y-3 p-4 sm:p-5">
 						<div className="flex flex-col gap-2 sm:flex-row">
-							<a
-								href={previewSkin.skinUrl}
-								download={`${skin.username}.png`}
-								className="inline-flex min-h-10 items-center justify-center rounded-md bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
+							<button
+								type="button"
+								onClick={downloadSkin}
+								disabled={downloading}
+								className="inline-flex min-h-10 items-center justify-center rounded-md bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-70"
 							>
-								Unduh skin PNG
-							</a>
+								{downloading ? "Mengunduh..." : "Unduh skin PNG"}
+							</button>
 							<button
 								type="button"
 								onClick={() => copyText(skin.skinUrl, "url")}
@@ -328,6 +356,7 @@ export default function SkinDetailPage({ onSavedChange }) {
 							</button>
 						</div>
 						{copyError && <p role="status" className="text-xs font-medium text-red-600">{copyError}</p>}
+						{downloadError && <p role="alert" className="text-xs font-medium text-red-600">{downloadError}</p>}
 					</div>
 				</div>
 			</section>

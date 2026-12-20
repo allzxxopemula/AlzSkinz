@@ -48,6 +48,7 @@ export default function SkinViewer3D({
 			const nextHeight = Math.max(1, Math.round((nextWidth / width) * height));
 			if (viewer.width !== nextWidth || viewer.height !== nextHeight) {
 				viewer.setSize(nextWidth, nextHeight);
+				viewer.controls.update();
 			}
 		};
 		resizeViewer();

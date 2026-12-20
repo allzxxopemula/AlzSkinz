@@ -7,6 +7,57 @@ import SkinTextureViewport from "../components/SkinTextureViewport";
 import { skinService } from "../service/service";
 
 const MAX_UNDO_STEPS = 50;
+const EDITOR_DRAFT_PREFIX = "alzskinz_editor_draft_v1:";
+
+function getEditorDraftKey(identity) {
+	const normalized = String(identity || "new").trim().toLowerCase();
+	return `${EDITOR_DRAFT_PREFIX}${encodeURIComponent(normalized || "new")}`;
+}
+
+function readEditorDraft(identity) {
+	let raw;
+	try {
+		raw = localStorage.getItem(getEditorDraftKey(identity));
+	} catch {
+		return {
+			textureUrl: "",
+			status: "Penyimpanan lokal tidak tersedia. Unduh PNG sebagai cadangan.",
+		};
+	}
+
+	if (!raw) {
+		return {
+			textureUrl: "",
+			status: "Draft akan tersimpan otomatis di browser ini setelah skin dimuat.",
+		};
+	}
+
+	let draft;
+	try {
+		draft = JSON.parse(raw);
+	} catch {
+		return {
+			textureUrl: "",
+			status: "Draft lokal tidak dapat dibaca. Impor skin lagi atau unduh PNG sebagai cadangan.",
+		};
+	}
+
+	if (
+		draft?.version !== 1 ||
+		typeof draft.textureUrl !== "string" ||
+		!draft.textureUrl.startsWith("data:image/png")
+	) {
+		return {
+			textureUrl: "",
+			status: "Draft lokal tidak valid. Impor skin lagi atau unduh PNG sebagai cadangan.",
+		};
+	}
+
+	return {
+		textureUrl: draft.textureUrl,
+		status: "Draft terakhir dipulihkan dari browser ini.",
+	};
+}
 
 function createNewSkin() {
 	return {
@@ -31,8 +82,13 @@ export default function SkinEditorPage() {
 	const { username } = useParams();
 	const location = useLocation();
 	const navigate = useNavigate();
+	const draftIdentity = username || location.state?.skin?.username || "new";
+	const [storedDraft] = useState(() => readEditorDraft(draftIdentity));
+	const [draftStatus, setDraftStatus] = useState(storedDraft.status);
 	const [skin, setSkin] = useState(() => location.state?.skin || (username ? null : createNewSkin()));
-	const [editedTextureUrl, setEditedTextureUrl] = useState(location.state?.editedTextureUrl || "");
+	const [editedTextureUrl, setEditedTextureUrl] = useState(
+		() => location.state?.editedTextureUrl || storedDraft.textureUrl,
+	);
 	const [loading, setLoading] = useState(Boolean(username && !location.state?.skin));
 	const [error, setError] = useState("");
 	const [viewMode, setViewMode] = useState("3d");
@@ -63,6 +119,20 @@ export default function SkinEditorPage() {
 	const panningModelRef = useRef(null);
 	const historyRef = useRef({ undo: [], redo: [], current: null });
 	const pendingEditRef = useRef(null);
+	const saveEditedTexture = useCallback((textureUrl) => {
+		setEditedTextureUrl(textureUrl);
+		if (!textureUrl) return;
+
+		try {
+			localStorage.setItem(
+				getEditorDraftKey(draftIdentity),
+				JSON.stringify({ version: 1, textureUrl, savedAt: Date.now() }),
+			);
+			setDraftStatus("Draft tersimpan otomatis di browser ini. Jangan hapus data browser sebelum mengunduh salinan PNG.");
+		} catch {
+			setDraftStatus("Draft gagal disimpan di browser ini. Unduh PNG sekarang sebagai cadangan.");
+		}
+	}, [draftIdentity]);
 	const previewSkin = useMemo(() => {
 		if (!skin || !editedTextureUrl) return skin;
 		return { ...skin, skinUrl: editedTextureUrl, skinUrls: [editedTextureUrl] };
@@ -103,8 +173,8 @@ export default function SkinEditorPage() {
 		const nextHistory = { undo, redo: [], current: nextSnapshot };
 		historyRef.current = nextHistory;
 		updateHistoryAvailability(nextHistory);
-		setEditedTextureUrl(editorCanvasRef.current.toDataURL("image/png"));
-	}, [updateHistoryAvailability]);
+		saveEditedTexture(editorCanvasRef.current.toDataURL("image/png"));
+	}, [saveEditedTexture, updateHistoryAvailability]);
 	const restoreHistorySnapshot = useCallback((snapshot) => {
 		const editorCanvas = editorCanvasRef.current;
 		const editorContext = editorCanvas?.getContext("2d");
@@ -122,9 +192,9 @@ export default function SkinEditorPage() {
 			}
 		}
 
-		setEditedTextureUrl(editorCanvas.toDataURL("image/png"));
+		saveEditedTexture(editorCanvas.toDataURL("image/png"));
 		return true;
-	}, []);
+	}, [saveEditedTexture]);
 	const undo = useCallback(() => {
 		const history = historyRef.current;
 		if (!history.undo.length) return;
@@ -262,9 +332,12 @@ export default function SkinEditorPage() {
 
 	useEffect(() => {
 		if (!viewer) return;
-		viewer.controls.enabled = viewMode === "3d" && (modelTool === "rotate" || modelTool === "pan");
-		viewer.controls.enableRotate = viewMode === "3d" && modelTool === "rotate";
+		const rotateEnabled = viewMode === "3d" && modelTool === "rotate";
+		viewer.controls.enabled = rotateEnabled;
+		viewer.controls.enableRotate = rotateEnabled;
+		viewer.controls.enableZoom = false;
 		viewer.controls.enablePan = false;
+		viewer.controls.update();
 	}, [modelTool, viewMode, viewer]);
 
 	useEffect(() => {
@@ -532,6 +605,17 @@ export default function SkinEditorPage() {
 			</header>
 
 			<main className="relative flex min-h-0 flex-1 flex-col">
+				<p
+					role="status"
+					aria-live="polite"
+					className={`mx-2 mt-2 rounded-md border px-3 py-2 text-[11px] leading-4 sm:mx-3 ${
+						draftStatus.includes("gagal") || draftStatus.includes("tidak")
+							? "border-amber-200 bg-amber-50 text-amber-800"
+							: "border-emerald-200 bg-emerald-50 text-emerald-800"
+					}`}
+				>
+					{draftStatus}
+				</p>
 				<section className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-3">
 					<div className="mb-2 flex flex-col gap-2">
 						<div className="flex flex-wrap items-center justify-between gap-2">
@@ -832,7 +916,7 @@ export default function SkinEditorPage() {
 							<span>
 								{viewMode === "3d"
 									? modelTool === "rotate"
-										? "Drag untuk memutar · Scroll untuk zoom"
+										? "Seret untuk memutar · Gunakan tombol +/− untuk zoom"
 										: modelTool === "pan"
 											? "Seret untuk menggeser karakter"
 											: paintTool === "block"
@@ -849,7 +933,7 @@ export default function SkinEditorPage() {
 				<SkinEditor
 					skin={skin}
 					initialTextureUrl={editedTextureUrl}
-					onTextureChange={setEditedTextureUrl}
+					onTextureChange={saveEditedTexture}
 					onHistoryReset={resetHistory}
 					onEditStart={beginHistoryEdit}
 					onEditComplete={commitHistoryEdit}
