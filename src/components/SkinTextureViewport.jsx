@@ -16,6 +16,7 @@ export default function SkinTextureViewport({
 	onColorPick,
 	onEditStart,
 	onEditComplete,
+	onPixelsChange,
 }) {
 	const canvasRef = useRef(null);
 	const transformRef = useRef({ scale: 1, x: 0, y: 0 });
@@ -139,6 +140,7 @@ export default function SkinTextureViewport({
 			});
 		}
 		drawTexture();
+		onPixelsChange?.();
 	}
 
 	function handlePointerDown(event) {
@@ -167,6 +169,7 @@ export default function SkinTextureViewport({
 			onEditStart();
 			paintPixel(pixel);
 			drawTexture();
+			onPixelsChange?.();
 			const context = sourceCanvasRef.current?.getContext("2d");
 			if (context) onEditComplete(context.getImageData(0, 0, TEXTURE_SIZE, TEXTURE_SIZE));
 			return;

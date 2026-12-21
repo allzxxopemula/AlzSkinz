@@ -37,6 +37,10 @@ export default function Navbar({ savedCount = 0 }) {
 						<span className="sm:hidden">Skin URL</span>
 						<span className="hidden sm:inline">Skin to URL</span>
 					</NavLink>
+					<NavLink to="/wallpaper-3d" className={navLinkClass}>
+						<span className="sm:hidden">Wallpaper</span>
+						<span className="hidden sm:inline">Wallpaper 3D</span>
+					</NavLink>
 				</nav>
 			</div>
 		</header>

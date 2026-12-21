@@ -1,5 +1,6 @@
 import { EdgesGeometry, LineBasicMaterial, LineSegments, Raycaster, Vector2, Vector3 } from "three";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import SkinEditor from "../components/SkinEditor";
 import SkinViewer3D from "../components/SkinViewer3D";
@@ -78,6 +79,33 @@ function haveSamePixels(left, right) {
 	return true;
 }
 
+function SkinTextureLivePreview({ sourceCanvasRef, revision }) {
+	const previewCanvasRef = useRef(null);
+
+	useEffect(() => {
+		const previewCanvas = previewCanvasRef.current;
+		const sourceCanvas = sourceCanvasRef.current;
+		const context = previewCanvas?.getContext("2d");
+		if (!previewCanvas || !sourceCanvas || !context) return;
+
+		context.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+		context.imageSmoothingEnabled = false;
+		context.drawImage(sourceCanvas, 0, 0, previewCanvas.width, previewCanvas.height);
+	}, [revision, sourceCanvasRef]);
+
+	return (
+		<div className="overflow-hidden rounded-lg border border-slate-200 bg-[linear-gradient(45deg,#e2e8f0_25%,transparent_25%),linear-gradient(-45deg,#e2e8f0_25%,transparent_25%),linear-gradient(45deg,transparent_75%,#e2e8f0_75%),linear-gradient(-45deg,transparent_75%,#e2e8f0_75%)] bg-[length:16px_16px] bg-[position:0_0,0_8px,8px_-8px,-8px_0]">
+			<canvas
+				ref={previewCanvasRef}
+				width={256}
+				height={256}
+				aria-label="Preview tekstur skin 2D realtime"
+				className="block h-auto w-full [image-rendering:pixelated]"
+			/>
+		</div>
+	);
+}
+
 export default function SkinEditorPage() {
 	const { username } = useParams();
 	const location = useLocation();
@@ -92,6 +120,8 @@ export default function SkinEditorPage() {
 	const [loading, setLoading] = useState(Boolean(username && !location.state?.skin));
 	const [error, setError] = useState("");
 	const [viewMode, setViewMode] = useState("3d");
+	const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+	const [fullscreenError, setFullscreenError] = useState("");
 	const [autoRotate, setAutoRotate] = useState(false);
 	const [modelTool, setModelTool] = useState("rotate");
 	const [modelZoom, setModelZoom] = useState(0.9);
@@ -111,7 +141,10 @@ export default function SkinEditorPage() {
 	const [color, setColor] = useState("#2563eb");
 	const [viewer, setViewer] = useState(null);
 	const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
+	const [previewRevision, setPreviewRevision] = useState(0);
+	const [blueprintElement, setBlueprintElement] = useState(null);
 	const editorCanvasRef = useRef(null);
+	const blueprintRef = useRef(null);
 	const importInputRef = useRef(null);
 	const viewerRef = useRef(null);
 	const raycasterRef = useRef(new Raycaster());
@@ -119,8 +152,16 @@ export default function SkinEditorPage() {
 	const panningModelRef = useRef(null);
 	const historyRef = useRef({ undo: [], redo: [], current: null });
 	const pendingEditRef = useRef(null);
+	const attachBlueprintRef = useCallback((element) => {
+		blueprintRef.current = element;
+		setBlueprintElement(element);
+	}, []);
+	const markPreviewChanged = useCallback(() => {
+		setPreviewRevision((revision) => revision + 1);
+	}, []);
 	const saveEditedTexture = useCallback((textureUrl) => {
 		setEditedTextureUrl(textureUrl);
+		markPreviewChanged();
 		if (!textureUrl) return;
 
 		try {
@@ -132,7 +173,7 @@ export default function SkinEditorPage() {
 		} catch {
 			setDraftStatus("Draft gagal disimpan di browser ini. Unduh PNG sekarang sebagai cadangan.");
 		}
-	}, [draftIdentity]);
+	}, [draftIdentity, markPreviewChanged]);
 	const previewSkin = useMemo(() => {
 		if (!skin || !editedTextureUrl) return skin;
 		return { ...skin, skinUrl: editedTextureUrl, skinUrls: [editedTextureUrl] };
@@ -155,7 +196,8 @@ export default function SkinEditorPage() {
 		historyRef.current = history;
 		pendingEditRef.current = null;
 		updateHistoryAvailability(history);
-	}, [updateHistoryAvailability]);
+		markPreviewChanged();
+	}, [markPreviewChanged, updateHistoryAvailability]);
 	const beginHistoryEdit = useCallback(() => {
 		const context = editorCanvasRef.current?.getContext("2d");
 		if (!context) return;
@@ -460,6 +502,7 @@ export default function SkinEditorPage() {
 		}
 		const skinTexture = viewerInstance.playerObject.skin.map;
 		if (skinTexture) skinTexture.needsUpdate = true;
+		markPreviewChanged();
 		event.preventDefault();
 		return true;
 	}
@@ -506,6 +549,29 @@ export default function SkinEditorPage() {
 		viewerInstance.controls.update();
 	}
 
+	const toggleCanvasFullscreen = useCallback(async () => {
+		const blueprint = blueprintRef.current;
+		if (!blueprint) return;
+		setFullscreenError("");
+		try {
+			if (document.fullscreenElement === blueprint) {
+				await document.exitFullscreen();
+			} else {
+				await blueprint.requestFullscreen();
+			}
+		} catch {
+			setFullscreenError("Mode layar penuh tidak tersedia di browser ini.");
+		}
+	}, []);
+
+	useEffect(() => {
+		function syncFullscreenState() {
+			setIsCanvasFullscreen(document.fullscreenElement === blueprintRef.current);
+		}
+		document.addEventListener("fullscreenchange", syncFullscreenState);
+		return () => document.removeEventListener("fullscreenchange", syncFullscreenState);
+	}, []);
+
 	function handleModelPointerDown(event) {
 		if (viewMode !== "3d" || modelTool === "rotate") return;
 		if (modelTool === "pan") {
@@ -545,6 +611,7 @@ export default function SkinEditorPage() {
 	}
 
 	const hasTexture = Boolean(previewSkin?.skinUrl || previewSkin?.skinUrls?.some(Boolean));
+	const settingsPortalTarget = isCanvasFullscreen ? blueprintElement : document.body;
 
 	if (loading) {
 		return (
@@ -628,99 +695,21 @@ export default function SkinEditorPage() {
 				>
 					{draftStatus}
 				</p>
-				<section className="relative flex min-h-0 min-w-0 flex-1 flex-col p-2 sm:p-3">
-					<div className="mb-2 flex flex-col gap-2">
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<div aria-label="Mode editor" className="inline-flex rounded-md border border-slate-300 bg-white p-1">
-								{[
-									{ id: "3d", label: "Perspektif 3D" },
-									{ id: "2d", label: "2D Pixel" },
-								].map((item) => (
-									<button
-										key={item.id}
-										type="button"
-										aria-pressed={viewMode === item.id}
-										onClick={() => setViewMode(item.id)}
-										className={`min-h-10 rounded px-3 py-1.5 text-xs font-semibold transition ${
-											viewMode === item.id ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-										}`}
-									>
-										{item.label}
-									</button>
-								))}
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<button
-									type="button"
-									onClick={() => importInputRef.current?.click()}
-									className="min-h-10 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-								>
-									Import PNG
-								</button>
-								<button
-									type="button"
-									onClick={exportTexture}
-									disabled={!hasTexture}
-									className="min-h-10 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40"
-								>
-									Unduh PNG
-								</button>
-							</div>
-						</div>
-
-						{viewMode === "3d" && (
-							<div className="flex flex-wrap items-center gap-2">
-								<button
-									type="button"
-									disabled={!hasTexture}
-									onClick={() => setSettingsOpen(true)}
-									className="min-h-10 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-								>
-									Bagian tubuh
-								</button>
-								<button
-									type="button"
-									aria-pressed={outlinesEnabled}
-									disabled={!hasTexture}
-									onClick={() => setOutlinesEnabled((enabled) => !enabled)}
-									className={`min-h-10 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-										outlinesEnabled ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-									}`}
-								>
-									Outline {outlinesEnabled ? "aktif" : "mati"}
-								</button>
-								<button
-									type="button"
-									aria-pressed={modelLayer === "outer"}
-									disabled={!hasTexture}
-									onClick={() => setModelLayer((layer) => layer === "outer" ? "base" : "outer")}
-									className={`min-h-10 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-										modelLayer === "outer" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-									}`}
-								>
-									Layer 3D {modelLayer === "outer" ? "aktif" : "mati"}
-								</button>
-								<button
-									type="button"
-									aria-pressed={autoRotate}
-									disabled={!hasTexture}
-									onClick={() => setAutoRotate((current) => !current)}
-									className={`min-h-10 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-										autoRotate ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
-									}`}
-								>
-									Rotasi otomatis {autoRotate ? "aktif" : "mati"}
-								</button>
-							</div>
-						)}
-					</div>
-
+				<section className="relative flex min-h-0 min-w-0 flex-1 gap-3 p-2 sm:p-3">
+					<div
+						ref={attachBlueprintRef}
+						className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
+							isCanvasFullscreen ? "h-[100dvh] w-screen bg-[#315a93]" : ""
+						}`}
+					>
 					<div
 						onPointerDown={handleModelPointerDown}
 						onPointerMove={handleModelPointerMove}
 						onPointerUp={handleModelPointerUp}
 						onPointerCancel={handleModelPointerUp}
-						className={`relative flex min-h-[340px] flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-700 bg-[#315a93] p-2 sm:min-h-[400px] sm:p-4 lg:min-h-0 ${
+						className={`relative flex min-h-[300px] flex-1 items-center justify-center overflow-hidden rounded-lg border border-slate-700 bg-[#315a93] p-2 sm:min-h-[360px] sm:p-4 lg:min-h-0 ${
+							isCanvasFullscreen ? "min-h-0" : ""
+						} ${
 							(viewMode === "2d" && twoDTool === "pan") || (viewMode === "3d" && modelTool === "pan")
 								? "cursor-grab active:cursor-grabbing"
 								: viewMode === "3d" && modelTool === "rotate"
@@ -732,28 +721,149 @@ export default function SkinEditorPage() {
 							backgroundSize: "28px 28px",
 						}}
 					>
-						<div className="pointer-events-none absolute left-4 top-4 z-10 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-							{viewMode === "3d"
-								? modelLayer === "outer" ? "Viewport · Layer 3D aktif · Skin asli terkunci" : "Viewport · Skin asli aktif"
-								: "UV Texture · 64 × 64"}
+						<div
+							onPointerDown={(event) => event.stopPropagation()}
+							className="pointer-events-none absolute inset-x-2 top-2 z-30 flex flex-col gap-1 sm:inset-x-3 sm:top-3"
+						>
+							<div className="flex items-center justify-between gap-1">
+								<div aria-label="Mode editor" className="pointer-events-auto flex items-center gap-1">
+									{[
+										{ id: "3d", label: "Perspektif 3D" },
+										{ id: "2d", label: "2D Pixel" },
+									].map((item) => (
+										<button
+											key={item.id}
+											type="button"
+											aria-label={item.label}
+											title={item.label}
+											aria-pressed={viewMode === item.id}
+											onClick={() => setViewMode(item.id)}
+											className={`flex h-10 w-10 items-center justify-center rounded-full border text-[10px] font-bold shadow-sm transition sm:h-11 sm:w-11 ${
+												viewMode === item.id ? "border-blue-700 bg-blue-700 text-white" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+											}`}
+										>
+											{item.id.toUpperCase()}
+										</button>
+									))}
+								</div>
+								<div className="pointer-events-auto flex items-center gap-1">
+									<button
+										type="button"
+										aria-label="Import PNG"
+										title="Import PNG"
+										onClick={() => importInputRef.current?.click()}
+										className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-lg font-semibold text-slate-700 shadow-sm hover:bg-slate-50 sm:h-11 sm:w-11"
+									>
+										↑
+									</button>
+									<button
+										type="button"
+										aria-label="Unduh PNG"
+										title="Unduh PNG"
+										onClick={exportTexture}
+										disabled={!hasTexture}
+										className="flex h-10 w-10 items-center justify-center rounded-full border border-blue-700 bg-blue-700 text-lg font-semibold text-white shadow-sm hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11"
+									>
+										↓
+									</button>
+									<button
+										type="button"
+										aria-label={isCanvasFullscreen ? "Keluar layar penuh" : "Layar penuh kanvas"}
+										title={isCanvasFullscreen ? "Keluar layar penuh" : "Layar penuh kanvas"}
+										aria-pressed={isCanvasFullscreen}
+										onClick={toggleCanvasFullscreen}
+										className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg shadow-sm transition sm:h-11 sm:w-11 ${
+											isCanvasFullscreen ? "border-blue-700 bg-blue-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+										}`}
+									>
+										{isCanvasFullscreen ? "⤢" : "⛶"}
+									</button>
+								</div>
+							</div>
+							{viewMode === "3d" && (
+								<div className="pointer-events-auto flex items-center gap-1">
+									<button
+										type="button"
+										aria-label="Bagian tubuh"
+										title="Bagian tubuh"
+										disabled={!hasTexture}
+										onClick={() => setSettingsOpen(true)}
+										className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white text-lg text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11"
+									>
+										♙
+									</button>
+									<button
+										type="button"
+										aria-label={`Outline ${outlinesEnabled ? "aktif" : "mati"}`}
+										title={`Outline ${outlinesEnabled ? "aktif" : "mati"}`}
+										aria-pressed={outlinesEnabled}
+										disabled={!hasTexture}
+										onClick={() => setOutlinesEnabled((enabled) => !enabled)}
+										className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11 ${
+											outlinesEnabled ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+										}`}
+									>
+										◇
+									</button>
+									<button
+										type="button"
+										aria-label={`Layer 3D ${modelLayer === "outer" ? "aktif" : "mati"}`}
+										title={`Layer 3D ${modelLayer === "outer" ? "aktif" : "mati"}`}
+										aria-pressed={modelLayer === "outer"}
+										disabled={!hasTexture}
+										onClick={() => setModelLayer((layer) => layer === "outer" ? "base" : "outer")}
+										className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11 ${
+											modelLayer === "outer" ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+										}`}
+									>
+										▧
+									</button>
+									<button
+										type="button"
+										aria-label={`Rotasi otomatis ${autoRotate ? "aktif" : "mati"}`}
+										title={`Rotasi otomatis ${autoRotate ? "aktif" : "mati"}`}
+										aria-pressed={autoRotate}
+										disabled={!hasTexture}
+										onClick={() => setAutoRotate((current) => !current)}
+										className={`flex h-10 w-10 items-center justify-center rounded-full border text-lg shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11 ${
+											autoRotate ? "border-blue-700 bg-blue-50 text-blue-800" : "border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+										}`}
+									>
+										↻
+									</button>
+								</div>
+							)}
 						</div>
+						{fullscreenError && (
+							<p role="alert" className="absolute right-3 top-24 z-30 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+								{fullscreenError}
+							</p>
+						)}
+
+						<div className="absolute inset-x-0 bottom-7 top-24 flex items-center justify-center overflow-hidden sm:top-16">
+							<div className="pointer-events-none absolute left-4 top-2 z-10 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+								{viewMode === "3d"
+									? modelLayer === "outer" ? "Layer 3D aktif · Skin asli terkunci" : "Skin asli aktif"
+									: "UV Texture · 64 × 64"}
+							</div>
 
 						{!hasTexture ? emptyViewport : viewMode === "3d" ? (
 							<SkinViewer3D
 								skinUrl={previewSkin.skinUrl}
 								skinUrls={previewSkin.skinUrls}
-								width={460}
-								height={560}
+								width={720}
+								height={880}
+								fitContainer
 								animation="none"
 								autoRotate={autoRotate && modelTool === "rotate"}
 								zoom={modelZoom}
-								className={`mt-6 ${
+								className={
 									modelTool === "pan"
 										? "[&>canvas]:cursor-grab [&>canvas]:active:cursor-grabbing"
 										: modelTool === "rotate"
 											? ""
 											: "[&>canvas]:cursor-crosshair"
-								}`}
+								}
 								onViewerReady={handleViewerReady}
 							/>
 						) : (
@@ -765,8 +875,10 @@ export default function SkinEditorPage() {
 								onColorPick={selectColor}
 								onEditStart={beginHistoryEdit}
 								onEditComplete={commitHistoryEdit}
+								onPixelsChange={markPreviewChanged}
 							/>
 						)}
+						</div>
 
 						{hasTexture && (
 							<>
@@ -951,6 +1063,30 @@ export default function SkinEditorPage() {
 							</span>
 						</div>
 					</div>
+					</div>
+					<aside className={`hidden w-64 shrink-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 xl:w-72 ${
+						isCanvasFullscreen ? "hidden" : "lg:flex"
+					}`}>
+						<div className="border-b border-slate-200 pb-2">
+							<h2 className="text-sm font-semibold text-slate-900">Preview 2D</h2>
+							<p className="mt-1 text-[11px] text-slate-500">Tekstur skin · 64 × 64 px</p>
+						</div>
+						<div className="flex flex-1 items-start justify-center overflow-y-auto pt-2">
+							{hasTexture ? (
+								<SkinTextureLivePreview
+									sourceCanvasRef={editorCanvasRef}
+									revision={previewRevision}
+								/>
+							) : (
+								<p className="py-8 text-center text-xs text-slate-500">Import skin untuk melihat preview.</p>
+							)}
+						</div>
+						{hasTexture && (
+							<p className="border-t border-slate-200 pt-2 text-[10px] leading-4 text-slate-500">
+								Preview berubah langsung saat tekstur diedit.
+							</p>
+						)}
+					</aside>
 				</section>
 
 				<SkinEditor
@@ -970,7 +1106,7 @@ export default function SkinEditorPage() {
 				/>
 			</main>
 
-			{settingsOpen && (
+			{settingsOpen && settingsPortalTarget && createPortal(
 				<div
 					className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-3 sm:p-6"
 					onClick={(event) => {
@@ -996,7 +1132,7 @@ export default function SkinEditorPage() {
 								type="button"
 								onClick={() => setSettingsOpen(false)}
 								aria-label="Tutup pengaturan model"
-								className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-slate-200 text-lg text-slate-500 hover:bg-slate-50"
+								className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-lg text-slate-500 hover:bg-slate-50"
 							>
 								×
 							</button>
@@ -1020,7 +1156,7 @@ export default function SkinEditorPage() {
 											leftLeg: true,
 										})
 									}
-									className="min-h-10 shrink-0 rounded px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-800"
+									className="min-h-10 shrink-0 rounded-full px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 hover:text-blue-800"
 								>
 									Aktifkan semua
 								</button>
@@ -1029,7 +1165,7 @@ export default function SkinEditorPage() {
 							<div
 								role="group"
 								aria-label="Pilih bagian karakter"
-								className="mx-auto mt-5 grid w-fit grid-cols-[3.25rem_3.25rem_3.25rem_3.25rem] grid-rows-[3.25rem_7rem_5.5rem] gap-1.5"
+								className="mx-auto mt-5 grid w-fit grid-cols-[1.4rem_1.4rem_1.4rem_1.4rem] grid-rows-[2.8rem_4.2rem_4.2rem] gap-0"
 							>
 								{[
 									{ id: "head", label: "Kepala", className: "col-start-2 col-span-2 row-start-1" },
@@ -1050,7 +1186,7 @@ export default function SkinEditorPage() {
 											onClick={() =>
 												setVisibleParts((current) => ({ ...current, [part.id]: !current[part.id] }))
 											}
-											className={`${part.className} rounded-sm border border-slate-900/20 transition-colors ${
+											className={`${part.className} rounded-none border-2 border-slate-800 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)] transition-colors ${
 												hidden ? "bg-red-600 hover:bg-red-500" : "bg-slate-500 hover:bg-slate-400"
 											}`}
 										/>
@@ -1068,13 +1204,14 @@ export default function SkinEditorPage() {
 							<button
 								type="button"
 								onClick={() => setSettingsOpen(false)}
-								className="min-h-11 rounded-md bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+								className="min-h-11 rounded-full bg-blue-700 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-800"
 							>
 								Selesai
 							</button>
 						</div>
 					</section>
-				</div>
+				</div>,
+				settingsPortalTarget,
 			)}
 		</div>
 	);

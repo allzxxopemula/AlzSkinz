@@ -12,7 +12,10 @@ export default function SkinViewer3D({
 	autoRotate = false,
 	zoom = 0.85,
 	className = "",
+	fitContainer = false,
 	onViewerReady,
+	preserveDrawingBuffer = false,
+	pixelRatio,
 }) {
 	const containerRef = useRef(null);
 	const canvasRef = useRef(null);
@@ -26,6 +29,8 @@ export default function SkinViewer3D({
 			canvas: canvasRef.current,
 			width,
 			height,
+			preserveDrawingBuffer,
+			pixelRatio,
 		});
 
 		// WebGL clamps lower texture-bias values to -16, so use that limit without changing FXAA output.
@@ -43,8 +48,12 @@ export default function SkinViewer3D({
 		const resizeViewer = () => {
 			const container = containerRef.current;
 			if (!container) return;
-			const nextWidth = Math.min(width, Math.floor(container.getBoundingClientRect().width));
-			if (nextWidth < 1) return;
+			const rect = container.getBoundingClientRect();
+			const maxW = Math.floor(rect.width);
+			const maxH = Math.floor(rect.height);
+			if (maxW < 1) return;
+			const widthFromHeight = fitContainer && maxH > 0 ? Math.floor(maxH * (width / height)) : width;
+			const nextWidth = Math.max(1, Math.min(width, maxW, widthFromHeight));
 			const nextHeight = Math.max(1, Math.round((nextWidth / width) * height));
 			if (viewer.width !== nextWidth || viewer.height !== nextHeight) {
 				viewer.setSize(nextWidth, nextHeight);
@@ -66,7 +75,7 @@ export default function SkinViewer3D({
 			viewer.dispose();
 			viewerRef.current = null;
 		};
-	}, [height, onViewerReady, width]);
+	}, [fitContainer, height, onViewerReady, pixelRatio, preserveDrawingBuffer, width]);
 
 	useEffect(() => {
 		const viewer = viewerRef.current;
@@ -128,12 +137,16 @@ export default function SkinViewer3D({
 	return (
 		<div
 			ref={containerRef}
-			className={`relative mx-auto ${className}`}
-			style={{ width: `min(100%, ${width}px)`, aspectRatio: `${width} / ${height}` }}
+			className={
+				fitContainer
+					? `relative flex h-full w-full items-center justify-center overflow-hidden ${className}`
+					: `relative mx-auto ${className}`
+			}
+			style={fitContainer ? undefined : { width: `min(100%, ${width}px)`, aspectRatio: `${width} / ${height}` }}
 		>
 			<canvas
 				ref={canvasRef}
-				className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
+				className={`block touch-none cursor-grab active:cursor-grabbing ${fitContainer ? "" : "h-full w-full"}`}
 			/>
 			{loadError && (
 				<div className="absolute inset-0 flex items-center justify-center bg-white/80 px-4 text-center text-xs font-medium text-slate-500">

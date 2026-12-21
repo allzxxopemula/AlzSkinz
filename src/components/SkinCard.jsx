@@ -10,6 +10,7 @@ export default function SkinCard({
 	onToggleSave,
 }) {
 	const cardRef = useRef(null);
+	const viewerPointerRef = useRef({ pointerId: null, x: 0, y: 0, dragged: false });
 	const [isNearViewport, setIsNearViewport] = useState(false);
 
 	useEffect(() => {
@@ -28,11 +29,50 @@ export default function SkinCard({
 		return () => observer.disconnect();
 	}, []);
 
+	function handleViewerPointerDown(event) {
+		if (event.target.tagName !== "CANVAS") return;
+		viewerPointerRef.current = {
+			pointerId: event.pointerId,
+			x: event.clientX,
+			y: event.clientY,
+			dragged: false,
+		};
+	}
+
+	function handleViewerPointerMove(event) {
+		const pointer = viewerPointerRef.current;
+		if (pointer.pointerId !== event.pointerId || pointer.dragged) return;
+		if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) >= 6) {
+			pointer.dragged = true;
+		}
+	}
+
+	function handleViewerPointerUp(event) {
+		if (viewerPointerRef.current.pointerId === event.pointerId) {
+			viewerPointerRef.current.pointerId = null;
+		}
+	}
+
+	function handleViewerPointerCancel(event) {
+		if (viewerPointerRef.current.pointerId === event.pointerId) {
+			viewerPointerRef.current = { pointerId: null, x: 0, y: 0, dragged: false };
+		}
+	}
+
+	function handleViewerClick(event) {
+		if (event.detail === 0 || !viewerPointerRef.current.dragged) return;
+		event.preventDefault();
+		event.stopPropagation();
+		viewerPointerRef.current.dragged = false;
+	}
+
 	return (
 		<article ref={cardRef} className="group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_10px_28px_-24px_rgba(15,23,42,0.45)] transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_36px_-26px_rgba(37,99,235,0.35)]">
 			<Link
 				to={`/skin/${encodeURIComponent(skin.username)}`}
 				state={{ skin }}
+				draggable={false}
+				onDragStart={(event) => event.preventDefault()}
 				className="flex flex-1 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
 			>
 				<div className="relative aspect-[4/5] overflow-hidden bg-slate-100">
@@ -45,7 +85,14 @@ export default function SkinCard({
 					</span>
 
 					{viewMode === "3d" && isNearViewport ? (
-						<div className="absolute inset-0 flex items-center justify-center">
+						<div
+							className="absolute inset-0 flex items-center justify-center"
+							onPointerDownCapture={handleViewerPointerDown}
+							onPointerMoveCapture={handleViewerPointerMove}
+							onPointerUpCapture={handleViewerPointerUp}
+							onPointerCancelCapture={handleViewerPointerCancel}
+							onClickCapture={handleViewerClick}
+						>
 							<SkinViewer3D
 								skinUrl={skin.skinUrl}
 								skinUrls={skin.skinUrls}
